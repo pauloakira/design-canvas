@@ -319,4 +319,5 @@ export const DEFAULT_NAMES: Record<string, string> = {
   text: 'Text',
   image: 'Image',
   svg: 'Vector',
+  sticky: 'Sticky',
 };

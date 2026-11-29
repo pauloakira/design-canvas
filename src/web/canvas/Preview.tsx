@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
-import type { FrameNode, ImageNode, SvgNode, TextNode } from '../../shared/types.ts';
+import type { FrameNode, ImageNode, StickyNode, SvgNode, TextNode } from '../../shared/types.ts';
 import { nodeStyle } from '../../shared/style.ts';
 import type { RenderNode } from '../../shared/tree.ts';
-import { sanitizeSvg } from './NodeView.tsx';
+import { sanitizeSvg, stickyBoxStyle } from './NodeView.tsx';
 
 /** Static, id-less rendering of a render tree (thumbnails). */
 export function PreviewNode({ rn, parent, root }: { rn: RenderNode; parent: { type: string; layout?: FrameNode['layout'] } | null; root?: boolean }) {
@@ -25,6 +25,12 @@ export function PreviewNode({ rn, parent, root }: { rn: RenderNode; parent: { ty
       return (node as ImageNode).src ? <img src={(node as ImageNode).src} alt="" style={style} draggable={false} /> : <div style={{ ...style, background: '#E5E7EB' }} />;
     case 'svg':
       return <div style={style} dangerouslySetInnerHTML={{ __html: sanitizeSvg((node as SvgNode).svg || '') }} />;
+    case 'sticky':
+      return (
+        <div style={{ ...stickyBoxStyle(node as StickyNode), position: style.position as any, left: style.left as any, top: style.top as any, fontSize: 18, alignItems: 'center', justifyContent: 'center', textAlign: 'center', overflow: 'hidden' }}>
+          {(node as StickyNode).text}
+        </div>
+      );
     default:
       return <div style={style} />;
   }

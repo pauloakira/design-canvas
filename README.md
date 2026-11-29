@@ -83,6 +83,8 @@ Then, from your project:
 
 > Address the open comments in Design Canvas and resolve them.
 
+> Read the stickies on the Ideation page, cluster them into themes, then design a flow from them.
+
 ### MCP tools
 
 | Read | Write |
@@ -94,6 +96,7 @@ Then, from your project:
 | `get_screenshot` (PNG rendered by the open editor) | `import_html` (HTML / Tailwind → editable auto-layout layers) |
 | `get_variables` | `create_document` (optionally in a folder), `update_document` (rename / move to folder), `create_page` (or a page section), `select_nodes` (reveal in the editor) |
 | `get_comments` (review threads, pinned layers, resolved state) | `add_comment` (new thread or reply), `resolve_comment` |
+| `get_stickies` (sticky notes, grouped into clusters) | `create_stickies`, `update_stickies`, `delete_stickies` |
 | | `send_to_figma` (real Figma layers, components and variables via the plugin) |
 
 The server also sends a design guide as MCP `instructions`, so agents know the model.
@@ -187,6 +190,7 @@ files in the project folder, e.g. to match your existing UI. API keys are stored
 - Layers panel with drag-and-drop, rename, hide, lock
 - Undo/redo, copy/paste (across tabs and documents), context menu, keyboard shortcuts (⌘/)
 - Dev mode: React + Tailwind, HTML + CSS and React (inline styles) code; CSS inspect; one-click "hand off to your agent" prompts
+- **Sticky notes** like Miro: press **S** and click, type, Tab for the next one, 1–6 to recolor, ⇧S to hide them all. They stay out of generated code and Send to Figma, and agents can read, write, recolor and cluster them over MCP
 - Comments like Figma: press **C** and click to pin a thread to any layer (it follows the layer), reply, resolve, filter in the Comments panel; agents can read, reply to and resolve them over MCP
 - Real-time sync between tabs and agents (agent edits are highlighted live)
 - Export PNG, copy as PNG / code, import/export document JSON, **send to Figma** (components, instances and variables preserved)

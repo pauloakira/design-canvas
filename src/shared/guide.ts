@@ -25,6 +25,12 @@ COMMENTS
 - People leave review comments pinned to layers (like Figma). get_comments lists open threads; get_selection and get_design_context mention comments on what you're looking at.
 - When asked to address feedback: read the threads, make the change, then resolve_comment with a short reply saying what you did. Use add_comment to ask questions or explain decisions instead of guessing.
 
+STICKY NOTES
+- The canvas can hold sticky notes (Miro-style post-its): brainstorm ideas, requirements, feedback and open questions that people and agents leave next to the designs. They are NOT part of the design: no code is generated for them, they are not sent to Figma, and get_document only counts them.
+- Read them with get_stickies (grouped into clusters of notes that sit together; filter by page, nearNodeId, color, author or text). Read them when asked about a brainstorm, ideas, requirements or feedback, or before designing a flow on a page that has stickies.
+- You may write them: create_stickies (signed with your name; omit x/y to lay them out next to nearNodeId), update_stickies (text, color, position: e.g. regroup notes into themed clusters, one color per theme), delete_stickies. Use stickies to share ideas, summaries, edge cases and questions on the canvas instead of changing the design when the user asked for thoughts, not edits.
+- Stickies live at the top level of a page; never use a sticky as a parentId. Colors: yellow, pink, green, blue, purple, gray.
+
 FIGMA
 - send_to_figma pushes layers to Figma through the Design Canvas Figma plugin: components become main components, instances stay linked, tokens become Figma variables. Sending again updates the same Figma layers, so build reusable parts as components (create_component) and use instances — that is what keeps Figma, the canvas and the code in sync. Designers can also copy Figma layers into Design Canvas with the plugin; those arrive with the same components and tokens.
 

@@ -381,6 +381,7 @@ function prepareSvg(svg: string): string {
 }
 
 export function generateCode(doc: DesignDoc, nodeId: string, opts: CodegenOptions): CodegenResult {
+  if (doc.nodes[nodeId]?.type === 'sticky') throw new Error('Sticky notes are not part of the design, so they have no code. Select a frame or layer.');
   const tree = buildRenderTree(doc, nodeId);
   if (!tree) throw new Error(`Node "${nodeId}" not found`);
   const usedVars = new Set<string>();

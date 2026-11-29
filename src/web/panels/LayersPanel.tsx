@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { ChevronDown, ChevronRight, Component, Diamond, Eye, EyeOff, Frame, Image as ImageIcon, Lock, Unlock, Plus, Square, Circle, Type, PenTool, X, LayoutGrid, Rows3, Columns3 } from 'lucide-react';
+import { StickyNote, ChevronDown, ChevronRight, Component, Diamond, Eye, EyeOff, Frame, Image as ImageIcon, Lock, Unlock, Plus, Square, Circle, Type, PenTool, X, LayoutGrid, Rows3, Columns3 } from 'lucide-react';
 import type { FrameNode, Page, SceneNode } from '../../shared/types.ts';
 import { firstPageId, isAutoLayout, isFrameLike, isPageId, pathOf } from '../../shared/doc.ts';
 import { addPage, deletePage, moveNodes, movePages } from '../../shared/ops.ts';
@@ -38,6 +38,8 @@ export function NodeIcon({ node, size = 13 }: { node: SceneNode; size?: number }
       return <ImageIcon size={size} />;
     case 'svg':
       return <PenTool size={size} />;
+    case 'sticky':
+      return <StickyNote size={size} />;
   }
 }
 

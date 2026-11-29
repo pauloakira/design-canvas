@@ -15,7 +15,7 @@ export type Color = string;
 /** A number in px, or a token ref `$name`. */
 export type Num = number | string;
 
-export type NodeType = 'frame' | 'component' | 'instance' | 'rect' | 'ellipse' | 'text' | 'image' | 'svg';
+export type NodeType = 'frame' | 'component' | 'instance' | 'rect' | 'ellipse' | 'text' | 'image' | 'svg' | 'sticky';
 
 export type SizeMode = 'fixed' | 'hug' | 'fill';
 
@@ -168,7 +168,21 @@ export interface SvgNode extends BaseNode {
   svg: string;
 }
 
-export type SceneNode = FrameNode | InstanceNode | ShapeNode | TextNode | ImageNode | SvgNode;
+/**
+ * A sticky note (Miro-style post-it) for brainstorming on the canvas. Always top level on a
+ * page. Not part of the design: excluded from code generation and from Send to Figma.
+ */
+export interface StickyNode extends BaseNode {
+  type: 'sticky';
+  text: string;
+  /** Palette name (yellow, pink, green, blue, purple, gray) or a CSS color. */
+  color?: string;
+  /** Who wrote it: a person's display name or an agent's name. */
+  author?: string;
+  createdAt?: number;
+}
+
+export type SceneNode = FrameNode | InstanceNode | ShapeNode | TextNode | ImageNode | SvgNode | StickyNode;
 
 export interface Page {
   id: string;

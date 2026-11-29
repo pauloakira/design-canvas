@@ -681,8 +681,11 @@ function variableSpec(ctx: Ctx, v: Variable): FVariable {
  */
 export function buildFigmaExport(doc: DesignDoc, opts: { nodeIds?: string[]; pageId?: string; assetBase: string }): FigmaExport {
   const pageId = resolvePageId(doc, opts.pageId);
-  let ids = (opts.nodeIds ?? []).filter((id) => doc.nodes[id]);
-  if (!ids.length) ids = [...(doc.pages[pageId]?.children ?? [])];
+  // Sticky notes are not part of the design: never sent to Figma.
+  const designNode = (id: string) => !!doc.nodes[id] && doc.nodes[id].type !== 'sticky';
+  let ids = (opts.nodeIds ?? []).filter(designNode);
+  if (!ids.length && (opts.nodeIds ?? []).some((id) => doc.nodes[id]?.type === 'sticky')) throw new Error('Sticky notes are not sent to Figma. Select frames or layers.');
+  if (!ids.length) ids = (doc.pages[pageId]?.children ?? []).filter(designNode);
   const set = new Set(ids);
   const isNested = (id: string) => {
     let p = doc.nodes[id]?.parentId;

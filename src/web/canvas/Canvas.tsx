@@ -1,3 +1,4 @@
+import { createStickyAt } from '../editor/stickies.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import type { DesignDoc, FrameNode, SceneNode } from '../../shared/types.ts';
 import { attachToParent, descendants, detachFromParent, isAutoLayout, isFrameLike, isPageId, pathOf, topLevelOnly, uniqueName } from '../../shared/doc.ts';
@@ -371,6 +372,11 @@ export function Canvas() {
       return;
     }
     if (s.tool === 'image') return;
+    if (s.tool === 'sticky') {
+      e.preventDefault();
+      createStickyAt(w.x, w.y);
+      return;
+    }
 
     // Frame name labels select top-level frames.
     const labelEl = target.closest('[data-label-for]') as HTMLElement | null;
@@ -497,7 +503,9 @@ export function Canvas() {
     const origParent = g.startPos.get(first)?.parentId ?? curParent;
     const origRect = isAutoLayout(d.nodes[origParent]) && d.nodes[first]?.position !== 'absolute' ? measure(origParent) : null;
     const insideOrig = origRect && w.x >= origRect.x && w.x <= origRect.x + origRect.width && w.y >= origRect.y && w.y <= origRect.y + origRect.height;
-    const target = e.metaKey || e.ctrlKey ? curParent : insideOrig ? origParent : containerAt(e.clientX, e.clientY, g.excluded);
+    // Stickies stay at the top level of the page.
+    const hasSticky = g.ids.some((id) => d.nodes[id]?.type === 'sticky');
+    const target = hasSticky ? s.pageId : e.metaKey || e.ctrlKey ? curParent : insideOrig ? origParent : containerAt(e.clientX, e.clientY, g.excluded);
     const bbox0 = unionRects([...g.startRects.values()]);
     if (!bbox0) return;
     const allAbsInTarget = g.ids.every((id) => d.nodes[id]?.parentId === target && d.nodes[id]?.position === 'absolute');
@@ -721,6 +729,10 @@ export function Canvas() {
     else if (sel === hit) next = hit;
     else next = selectableTarget(hit, false);
     const n = d.nodes[next];
+    if (n?.type === 'sticky') {
+      setState({ selection: [next], editingTextId: next });
+      return;
+    }
     if (n?.type === 'text' && (sel === next || next === hit)) {
       setState({ selection: [next], editingTextId: next });
       return;
@@ -764,7 +776,7 @@ export function Canvas() {
   };
 
   if (!page) return <div className="canvas" ref={ref} />;
-  const cursor = spaceDown || tool === 'hand' ? 'grab' : tool === 'text' ? 'text' : tool === 'move' ? 'default' : tool === 'comment' ? COMMENT_CURSOR : 'crosshair';
+  const cursor = spaceDown || tool === 'hand' ? 'grab' : tool === 'text' ? 'text' : tool === 'sticky' ? 'copy' : tool === 'move' ? 'default' : tool === 'comment' ? COMMENT_CURSOR : 'crosshair';
   return (
     <div
       className="canvas"

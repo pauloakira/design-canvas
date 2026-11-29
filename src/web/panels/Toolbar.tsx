@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, Circle, MessageCircle, Frame, Hand, Image as ImageIcon, Keyboard, MousePointer2, Plug, Square, Type, Undo2, Redo2, LayoutGrid } from 'lucide-react';
+import { ChevronDown, Circle, EyeOff, MessageCircle, StickyNote, Frame, Hand, Image as ImageIcon, Keyboard, MousePointer2, Plug, Square, Type, Undo2, Redo2, LayoutGrid } from 'lucide-react';
+import { toggleStickies } from '../editor/stickies.ts';
 import { commit, getState, redo, setState, setTool, undo, useEditor, type Tool } from '../store.ts';
 import { pickImage } from '../editor/actions.ts';
 import { setZoom, zoomBy, zoomToFit, zoomToNodes } from '../editor/viewport.ts';
@@ -24,6 +25,8 @@ export function Toolbar() {
   const mcp = [...new Set(mcpRaw.map((c) => c.name))];
   const canUndo = useEditor((s) => s.undoStack.length > 0);
   const canRedo = useEditor((s) => s.redoStack.length > 0);
+  const hideStickies = useEditor((s) => s.hideStickies);
+  const stickyCount = useEditor((s) => (s.doc ? (s.doc.pages[s.pageId]?.children ?? []).filter((id) => s.doc!.nodes[id]?.type === 'sticky').length : 0));
   const openComments = useEditor((s) => Object.values(s.doc?.comments ?? {}).filter((c) => !c.resolved).length);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -85,6 +88,18 @@ export function Toolbar() {
         <button className={`tool ${tool === 'comment' ? 'active' : ''}`} title="Comment (C) · ⇧C show/hide comments" onClick={() => setTool(tool === 'comment' ? 'move' : 'comment')}>
           <MessageCircle size={16} />
           {openComments > 0 && <span className="tool-badge">{openComments}</span>}
+        </button>
+        <button
+          className={`tool ${tool === 'sticky' ? 'active' : ''}`}
+          title={hideStickies ? 'Sticky notes are hidden: click to show them (⇧S)' : 'Sticky note (S) · ⇧S show/hide sticky notes'}
+          onClick={() => (hideStickies ? toggleStickies() : setTool(tool === 'sticky' ? 'move' : 'sticky'))}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            toggleStickies();
+          }}
+        >
+          {hideStickies ? <EyeOff size={16} /> : <StickyNote size={16} />}
+          {hideStickies && stickyCount > 0 && <span className="tool-badge">{stickyCount}</span>}
         </button>
         <span className="sep" />
         <button className="tool" title="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>

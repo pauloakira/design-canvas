@@ -48,6 +48,19 @@ export function CodePanel() {
   }, [doc, id, fw]);
   const cssText = useMemo(() => (doc && id ? inspectCss(doc, id) : ''), [doc, id]);
   if (!doc) return null;
+  if (id && doc.nodes[id]?.type === 'sticky') {
+    return (
+      <div className="code-panel">
+        <div className="empty-state">
+          <Terminal size={22} />
+          <p>Sticky notes aren't part of the design, so they have no code.</p>
+          <p className="hint">
+            Your agent can still read and write them: ask it to <i>“read the sticky notes on this page in Design Canvas”</i>.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (!id || !result) {
     return (
       <div className="code-panel">

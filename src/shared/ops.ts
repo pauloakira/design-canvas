@@ -20,6 +20,7 @@ import {
   uid,
 } from './doc.ts';
 import { defaultsFor, normalizeProps, normalizeType, type NodeSpec } from './normalize.ts';
+import { STICKY_GAP, STICKY_SIZE, stickyGrid } from './sticky.ts';
 
 export interface CreateResult {
   ids: string[];
@@ -103,7 +104,15 @@ function createOne(doc: DesignDoc, spec: NodeSpec, parentId: string, index: numb
     result.created.push({ id, name: doc.nodes[id].name, type });
     return id;
   }
+  if (type === 'sticky' && !topLevel) {
+    result.warnings.push('Sticky notes live at the top level of a page, not inside frames; skipped one. Use create_stickies.');
+    return null;
+  }
   const props = normalizeProps({ ...spec, type }, undefined, result.warnings);
+  if (type === 'sticky') {
+    props.createdAt = Date.now();
+    if (spec.name === undefined) props.name = stickyName(String(props.text ?? ''));
+  }
   const id = typeof spec.id === 'string' && spec.id && !doc.nodes[spec.id] && /^[\w:-]{3,64}$/.test(spec.id) ? spec.id : uid();
   const node: any = {
     id,
@@ -165,6 +174,12 @@ export function updateNode(doc: DesignDoc, id: string, input: Record<string, any
 }
 
 export function moveNodes(doc: DesignDoc, ids: string[], parentId: string, index?: number, pos?: { x?: number; y?: number }) {
+  if (!isPageId(doc, parentId)) {
+    // Stickies stay at the top level of a page.
+    const kept = ids.filter((id) => doc.nodes[id]?.type !== 'sticky');
+    if (!kept.length && ids.length) throw new Error('Sticky notes stay at the top level of a page; they cannot go inside frames.');
+    ids = kept;
+  }
   if (doc.pages[parentId]?.kind === 'section') throw new Error(`"${doc.pages[parentId].name}" is a page section, which can't hold layers. Use a page id.`);
   if (!isPageId(doc, parentId) && !isFrameLike(doc.nodes[parentId])) throw new Error(`Target "${parentId}" cannot contain children`);
   const list = topLevelOnly(doc, ids.filter((id) => doc.nodes[id]));
@@ -492,4 +507,59 @@ export function deletePage(doc: DesignDoc, pageId: string) {
   delete doc.pages[pageId];
   doc.pageOrder = doc.pageOrder.filter((p) => p !== pageId);
   for (const t of Object.values(doc.comments ?? {})) if (t.pageId === pageId) delete doc.comments[t.id];
+}
+
+/** Layer name for a sticky: its first line, shortened. */
+export function stickyName(text: string): string {
+  const first = text.trim().split('\n')[0].trim();
+  return first ? (first.length > 40 ? first.slice(0, 39) + '…' : first) : 'Sticky';
+}
+
+export interface StickySpec {
+  text: string;
+  color?: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * Creates sticky notes on a page. Stickies without x/y are laid out in a grid: to the right
+ * of `near` (a node id) when given, else to the right of everything on the page.
+ */
+export function createStickies(doc: DesignDoc, pageId: string, specs: StickySpec[], opts: { author?: string; near?: string; columns?: number } = {}): CreateResult {
+  if (!doc.pages[pageId] || doc.pages[pageId].kind === 'section') throw new Error(`Page "${pageId}" not found (sections can't hold stickies)`);
+  const unplaced = specs.filter((s) => s.x === undefined || s.y === undefined).length;
+  let origin = { x: 0, y: 0 };
+  if (opts.near) {
+    const n = doc.nodes[opts.near];
+    if (!n) throw new Error(`Node "${opts.near}" not found`);
+    const p = absolutePosition(doc, opts.near);
+    origin = { x: p.x + n.width + 80, y: p.y };
+  } else {
+    const b = pageContentBounds(doc, pageId);
+    if (b) origin = { x: b.maxX + 120, y: b.minY };
+  }
+  // Slide right until the grid doesn't cover anything already on the page.
+  const cols = Math.min(opts.columns ?? 4, Math.max(unplaced, 1));
+  const rows = Math.ceil(unplaced / cols);
+  const span = { w: cols * (STICKY_SIZE + STICKY_GAP) - STICKY_GAP, h: rows * (STICKY_SIZE + STICKY_GAP) - STICKY_GAP };
+  const others = (doc.pages[pageId].children ?? []).map((id) => doc.nodes[id]).filter(Boolean);
+  for (let guard = 0; unplaced && guard < 200; guard++) {
+    const hit = others.find((n) => n.x < origin.x + span.w + 40 && n.x + n.width > origin.x - 40 && n.y < origin.y + span.h + 40 && n.y + n.height > origin.y - 40);
+    if (!hit) break;
+    origin = { x: hit.x + hit.width + 80, y: origin.y };
+  }
+  const grid = stickyGrid(unplaced, origin.x, origin.y, opts.columns ?? 4);
+  let g = 0;
+  const result: CreateResult = { ids: [], created: [], warnings: [] };
+  for (const spec of specs) {
+    const at = spec.x === undefined || spec.y === undefined ? grid[g++] : { x: spec.x, y: spec.y };
+    const r = createNodes(doc, [{ type: 'sticky', text: spec.text ?? '', color: spec.color, width: spec.width, height: spec.height, author: opts.author, x: spec.x ?? at.x, y: spec.y ?? at.y }], pageId);
+    result.ids.push(...r.ids);
+    result.created.push(...r.created);
+    result.warnings.push(...r.warnings);
+  }
+  return result;
 }

@@ -230,9 +230,10 @@ export function createFigmaBridge(store: DocStore, hub: Hub, rootDir: string) {
   /** Queue nodes for the plugin. Used by the editor, the REST API and MCP. */
   function send(docId: string, nodeIds: string[], pageId?: string): { id: string; pluginConnected: boolean; layers: number } {
     const doc = store.getDoc(docId);
-    const ids = nodeIds.filter((id) => doc.nodes[id]);
+    const ids = nodeIds.filter((id) => doc.nodes[id] && doc.nodes[id].type !== 'sticky');
+    if (!ids.length && nodeIds.some((id) => doc.nodes[id]?.type === 'sticky')) throw new Error('Sticky notes are not sent to Figma. Select frames or layers.');
     const page = resolvePageId(doc, pageId);
-    const layers = ids.length ? ids.length : (doc.pages[page]?.children.length ?? 0);
+    const layers = ids.length ? ids.length : (doc.pages[page]?.children ?? []).filter((id) => doc.nodes[id]?.type !== 'sticky').length;
     if (!layers) throw new Error('Nothing to send: select layers or use a page that has content.');
     const label = ids.length === 1 ? doc.nodes[ids[0]].name : ids.length ? `${doc.name} (${ids.length} layers)` : `${doc.name} — ${doc.pages[page].name}`;
     const item: OutboxItem = { id: crypto.randomUUID(), docId, pageId: page, nodeIds: ids, label, createdAt: Date.now() };

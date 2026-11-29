@@ -231,6 +231,7 @@ function ExamplePrompts() {
     'Look at src/app/settings/page.tsx and recreate that page in Design Canvas so I can iterate on the design.',
     'Design a mobile onboarding flow (3 screens) in Design Canvas, then implement it.',
     'Compare the Design Canvas "Checkout" frame with our implementation and fix the differences.',
+    'Read the sticky notes on this page in Design Canvas, cluster them into themes, and add a summary sticky for each theme.',
   ];
   return (
     <div className="examples">

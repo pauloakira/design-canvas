@@ -31,7 +31,9 @@ import {
   AlignRight,
   AlignJustify,
 } from 'lucide-react';
-import type { AutoLayout, DesignDoc, FrameNode, ImageNode, InstanceNode, Paint, SceneNode, Shadow, SizeMode, Stroke, TextNode } from '../../shared/types.ts';
+import type { AutoLayout, DesignDoc, FrameNode, ImageNode, InstanceNode, Paint, SceneNode, Shadow, SizeMode, Stroke, StickyNode, TextNode } from '../../shared/types.ts';
+import { STICKY_COLOR_NAMES, stickyFill } from '../../shared/sticky.ts';
+import { setStickyColor } from '../editor/stickies.ts';
 import { isAutoLayout, isFrameLike, isPageId } from '../../shared/doc.ts';
 import { createNodes } from '../../shared/ops.ts';
 import { sizeMode } from '../../shared/style.ts';
@@ -83,6 +85,7 @@ export function DesignPanel() {
   if (tool === 'frame' && !nodes.length) return <FramePresets />;
   if (!nodes.length) return <PageProps />;
   const ids = nodes.map((n) => n.id);
+  if (nodes.every((n) => n.type === 'sticky')) return <StickyPanel nodes={nodes as StickyNode[]} ids={ids} />;
   const single = nodes.length === 1 ? (nodes[0] as AnyNode) : null;
   const allFrames = nodes.every((n) => isFrameLike(n));
   const allText = nodes.every((n) => n.type === 'text');
@@ -104,6 +107,42 @@ export function DesignPanel() {
       {single?.type === 'component' && <ComponentSection node={single as FrameNode} />}
       {single && <NotesSection node={single} />}
       {single && <ExportSection node={single} />}
+    </div>
+  );
+}
+
+function StickyPanel({ nodes, ids }: { nodes: StickyNode[]; ids: string[] }) {
+  const color = common(nodes, (n) => (n as StickyNode).color ?? 'yellow');
+  const single = nodes.length === 1 ? nodes[0] : null;
+  return (
+    <div className="design-panel" key={ids.join(',')}>
+      <AlignBar count={nodes.length} />
+      <div className="type-header">
+        <span>{nodes.length > 1 ? `${nodes.length} sticky notes` : 'Sticky note'}</span>
+      </div>
+      <Section title="Color">
+        <div className="sticky-swatches">
+          {STICKY_COLOR_NAMES.map((c, i) => (
+            <button
+              key={c}
+              className={`sticky-swatch ${color === c ? 'active' : ''}`}
+              style={{ background: stickyFill(c) }}
+              title={`${c[0].toUpperCase() + c.slice(1)} (${i + 1})`}
+              onClick={() => setStickyColor(ids, c)}
+            />
+          ))}
+        </div>
+      </Section>
+      <GeometrySection nodes={nodes} ids={ids} />
+      {single && (
+        <Section title="Note">
+          <p className="hint">
+            {single.author ? `By ${single.author}` : 'No author'}
+            {single.createdAt ? ` · ${new Date(single.createdAt).toLocaleString()}` : ''}
+          </p>
+          <p className="hint">Double-click to edit. Tab or ⌘↵ adds the next sticky. Stickies stay out of generated code and Send to Figma.</p>
+        </Section>
+      )}
     </div>
   );
 }
@@ -206,7 +245,7 @@ function AlignBar({ count }: { count: number }) {
 
 function TypeHeader({ nodes }: { nodes: SceneNode[] }) {
   const n = nodes[0];
-  const label = nodes.length > 1 ? `${nodes.length} layers` : { frame: 'Frame', component: 'Component', instance: 'Instance', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image', svg: 'Vector' }[n.type];
+  const label = nodes.length > 1 ? `${nodes.length} layers` : { frame: 'Frame', component: 'Component', instance: 'Instance', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image', svg: 'Vector', sticky: 'Sticky note' }[n.type];
   return (
     <div className="type-header">
       <span className={n.type === 'component' || n.type === 'instance' ? 'component-color' : ''}>{label}</span>

@@ -15,6 +15,7 @@ import type {
   SizeMode,
   Stroke,
 } from './types.ts';
+import { STICKY_SIZE, stickyColorName } from './sticky.ts';
 
 export type NodeSpec = Record<string, any> & { children?: NodeSpec[] };
 
@@ -40,6 +41,12 @@ const TYPE_ALIASES: Record<string, SceneNode['type']> = {
   svg: 'svg',
   vector: 'svg',
   icon: 'svg',
+  sticky: 'sticky',
+  note: 'sticky',
+  stickynote: 'sticky',
+  'sticky-note': 'sticky',
+  postit: 'sticky',
+  'post-it': 'sticky',
 };
 
 export function normalizeType(t: unknown): SceneNode['type'] | null {
@@ -390,7 +397,13 @@ export function normalizeProps(input: Record<string, any>, existing?: SceneNode,
 
   // Fills
   const fillInput = input.fills ?? input.fill ?? input.background ?? input.backgroundColor ?? input.bg;
-  if (type === 'text') {
+  if (type === 'sticky') {
+    const c = input.color ?? fillInput;
+    if (c !== undefined) out.color = stickyColorName(typeof c === 'string' ? c : (c as any)?.color ?? c?.[0]?.color, warnings);
+    const t = input.text ?? input.content ?? input.characters ?? input.value;
+    if (t !== undefined) out.text = String(t);
+    if (input.author !== undefined) out.author = String(input.author).slice(0, 80);
+  } else if (type === 'text') {
     const c = input.color ?? input.textColor ?? fillInput;
     if (c !== undefined) out.fills = toFills(c);
   } else if (fillInput !== undefined) out.fills = toFills(fillInput);
@@ -496,5 +509,7 @@ export function defaultsFor(type: SceneNode['type'], topLevel: boolean): Record<
       return { width: 24, height: 24, svg: '' };
     case 'instance':
       return { width: 100, height: 100 };
+    case 'sticky':
+      return { width: STICKY_SIZE, height: STICKY_SIZE, text: '', color: 'yellow' };
   }
 }

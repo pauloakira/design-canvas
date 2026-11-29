@@ -11,11 +11,13 @@ import {
   createComponent,
   createInstance,
   createNodes,
+  createStickies,
   deleteNodes,
   deleteVariable,
   duplicateNodes,
   moveNodes,
   resolveComponentId,
+  stickyName,
   updateNode,
   upsertVariable,
   wrapInFrame,
@@ -26,7 +28,8 @@ import { variablesToCss } from '../shared/style.ts';
 import { normalizeProps, type NodeSpec } from '../shared/normalize.ts';
 import { instanceLayers } from '../shared/tree.ts';
 import { addThread, replyToThread, setResolved, threadPagePosition, threadsForNode } from '../shared/comments.ts';
-import type { CommentThread } from '../shared/types.ts';
+import type { CommentThread, StickyNode } from '../shared/types.ts';
+import { pageStickies, stickyClusters, stickyColorName, STICKY_COLOR_NAMES } from '../shared/sticky.ts';
 import type { DocStore } from './store.ts';
 import { normalizeFolder } from './store.ts';
 
@@ -138,6 +141,31 @@ const nodesDescription = `Array of node specs. Each spec: {type, name, ...props,
 Props: x, y, width, height (number | "fill" | "hug"), widthMode/heightMode, fill / fills, stroke, radius, shadows, opacity, layout {mode:"row"|"column", gap, padding, justify, align, wrap} (or flat direction/gap/padding/justify/align), clip, position:"absolute".
 Text: text, fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, textAlign, color. Image: src, fit. SVG: svg markup. Values may reference tokens like "$primary".
 Example: [{"type":"frame","name":"Card","width":360,"layout":{"mode":"column","gap":12,"padding":24},"fill":"#FFFFFF","radius":16,"stroke":"1px solid #E5E7EB","children":[{"type":"text","text":"Pro plan","fontSize":20,"fontWeight":600,"color":"#111827"},{"type":"text","text":"Everything you need to ship faster.","width":"fill","color":"#6B7280"}]}]`;
+
+
+function stickyLine(s: StickyNode): string {
+  const meta = [s.color ?? 'yellow', s.author ? `by ${s.author}` : null, `at ${Math.round(s.x)},${Math.round(s.y)}`, `${Math.round(s.width)}×${Math.round(s.height)}`].filter(Boolean).join(', ');
+  return `  - #${s.id} ${JSON.stringify(s.text)} (${meta})`;
+}
+
+/** Stickies within `radius` px of a node's bounding box (page coordinates). */
+function stickiesNear(doc: DesignDoc, stickies: StickyNode[], nodeId: string, radius = 400): StickyNode[] {
+  const n = requireNode(doc, nodeId);
+  const p = absolutePosition(doc, nodeId);
+  return stickies.filter((s) => s.x < p.x + n.width + radius && s.x + s.width > p.x - radius && s.y < p.y + n.height + radius && s.y + s.height > p.y - radius);
+}
+
+function stickyPage(ctx: ToolContext, doc: DesignDoc, pageId?: string): string {
+  if (pageId && isSection(doc, pageId)) throw new Error(`"${doc.pages[pageId].name}" is a page section; pass one of its pages.`);
+  if (pageId && !doc.pages[pageId]) throw new Error(`Page "${pageId}" not found`);
+  return pageId ?? currentPage(ctx, doc);
+}
+
+function requireSticky(doc: DesignDoc, id: string): StickyNode {
+  const n = requireNode(doc, id);
+  if (n.type !== 'sticky') throw new Error(`"${n.name}" #${id} is a ${n.type}, not a sticky note. Use update_nodes / delete_nodes for design layers.`);
+  return n as StickyNode;
+}
 
 export const TOOLS: ToolDef[] = [
   {
@@ -649,6 +677,133 @@ export const TOOLS: ToolDef[] = [
       threads.sort((x, y) => x.number - y.number);
       if (!threads.length) return text(a.includeResolved ? 'No comments.' : 'No open comments.');
       return text(threads.map((t) => formatThread(doc, t)).join('\n\n'));
+    },
+  },
+  {
+    name: 'get_stickies',
+    title: 'Get sticky notes',
+    description:
+      'Read the sticky notes (Miro-style post-its) on a page: brainstorm ideas, requirements, feedback and questions people (or agents) left next to the designs. Returns them grouped into clusters of notes that sit together, with id, text, color, author and position. Stickies are not part of the design or the code.',
+    shape: {
+      documentId: docIdArg,
+      pageId: z.string().optional().describe('Page id (defaults to the page open in the editor). Pass "all" for every page.'),
+      nearNodeId: z.string().optional().describe('Only stickies near this layer (within 400px of it)'),
+      color: z.string().optional().describe(`Only this color (${STICKY_COLOR_NAMES.join(', ')})`),
+      author: z.string().optional().describe('Only stickies by this author (case-insensitive substring)'),
+      query: z.string().optional().describe('Only stickies whose text contains this (case-insensitive)'),
+    },
+    readOnly: true,
+    handler: (a, ctx) => {
+      const doc = ctx.store.getDoc(resolveDocId(ctx, a.documentId));
+      const pages = a.pageId === 'all' ? doc.pageOrder.filter((p) => !isSection(doc, p)) : [stickyPage(ctx, doc, a.pageId)];
+      const color = a.color ? stickyColorName(a.color) : null;
+      const parts: string[] = [];
+      let total = 0;
+      for (const pid of pages) {
+        let list = pageStickies(doc, pid);
+        if (a.nearNodeId) list = stickiesNear(doc, list, a.nearNodeId);
+        if (color) list = list.filter((s) => (s.color ?? 'yellow') === color);
+        if (a.author) list = list.filter((s) => (s.author ?? '').toLowerCase().includes(a.author!.toLowerCase()));
+        if (a.query) list = list.filter((s) => s.text.toLowerCase().includes(a.query!.toLowerCase()));
+        if (!list.length) continue;
+        total += list.length;
+        const clusters = stickyClusters(list);
+        parts.push(
+          `Page "${doc.pages[pid].name}" #${pid}: ${list.length} sticky note(s) in ${clusters.length} cluster(s)\n` +
+            clusters.map((c, i) => `Cluster ${i + 1} (${c.length}):\n${c.map(stickyLine).join('\n')}`).join('\n'),
+        );
+      }
+      if (!total) return text(a.pageId === 'all' ? `No sticky notes in "${doc.name}".` : 'No sticky notes on this page.');
+      return text(parts.join('\n\n'));
+    },
+  },
+  {
+    name: 'create_stickies',
+    title: 'Create sticky notes',
+    description:
+      'Add sticky notes (Miro-style post-its) to a page: ideas, questions, summaries, edge cases, or one note per item when clustering. They are signed with your name and stay out of the design and the code. Give x/y to place them, or omit them to lay the notes out in a grid next to `nearNodeId` (or to the right of the page content).',
+    shape: {
+      documentId: docIdArg,
+      pageId: z.string().optional().describe('Page id (defaults to the page open in the editor)'),
+      stickies: z
+        .array(
+          z.object({
+            text: z.string().describe('Note text (short: a sentence or a few lines)'),
+            color: z.string().optional().describe(`${STICKY_COLOR_NAMES.join(', ')} (default yellow), or a hex color`),
+            x: z.number().optional(),
+            y: z.number().optional(),
+            width: z.number().optional().describe('Default 200'),
+            height: z.number().optional().describe('Default 200'),
+          }),
+        )
+        .min(1)
+        .max(200),
+      nearNodeId: z.string().optional().describe('Place unpositioned notes in a grid to the right of this layer'),
+      columns: z.number().int().min(1).max(20).optional().describe('Grid columns for unpositioned notes (default 4)'),
+    },
+    handler: (a, ctx) => {
+      const docId = resolveDocId(ctx, a.documentId);
+      const doc = ctx.store.getDoc(docId);
+      const pageId = stickyPage(ctx, doc, a.pageId);
+      const { result } = ctx.store.mutate(docId, origin(ctx, 'create_stickies'), (d) => createStickies(d, pageId, a.stickies, { author: ctx.agent, near: a.nearNodeId, columns: a.columns }));
+      const created = ctx.store.getDoc(docId);
+      const lines = result.ids.map((id) => stickyLine(created.nodes[id] as StickyNode));
+      return text(`Created ${result.ids.length} sticky note(s) on page #${pageId}:\n${lines.join('\n')}${result.warnings.length ? `\nWarnings: ${result.warnings.join('; ')}` : ''}`);
+    },
+  },
+  {
+    name: 'update_stickies',
+    title: 'Update sticky notes',
+    description: 'Edit sticky notes: change text or color, move or resize them (e.g. to regroup notes into clusters by theme). Only for stickies; use update_nodes for design layers.',
+    shape: {
+      documentId: docIdArg,
+      updates: z
+        .array(
+          z.object({
+            id: z.string(),
+            text: z.string().optional(),
+            color: z.string().optional(),
+            x: z.number().optional(),
+            y: z.number().optional(),
+            width: z.number().optional(),
+            height: z.number().optional(),
+          }),
+        )
+        .min(1)
+        .max(200),
+    },
+    handler: (a, ctx) => {
+      const docId = resolveDocId(ctx, a.documentId);
+      const warnings: string[] = [];
+      ctx.store.mutate(docId, origin(ctx, 'update_stickies'), (d) => {
+        for (const u of a.updates) {
+          const s = requireSticky(d, u.id);
+          if (u.text !== undefined) {
+            if (s.name === stickyName(s.text) || s.name === 'Sticky') s.name = stickyName(u.text);
+            s.text = u.text;
+          }
+          if (u.color !== undefined) s.color = stickyColorName(u.color, warnings);
+          if (u.x !== undefined) s.x = u.x;
+          if (u.y !== undefined) s.y = u.y;
+          if (u.width !== undefined) s.width = Math.max(60, u.width);
+          if (u.height !== undefined) s.height = Math.max(60, u.height);
+        }
+      });
+      return text(`Updated ${a.updates.length} sticky note(s).${warnings.length ? ` Warnings: ${warnings.join('; ')}` : ''}`);
+    },
+  },
+  {
+    name: 'delete_stickies',
+    title: 'Delete sticky notes',
+    description: 'Delete sticky notes by id. Only deletes stickies; design layers are refused.',
+    shape: { documentId: docIdArg, ids: z.array(z.string()).min(1).max(500) },
+    handler: (a, ctx) => {
+      const docId = resolveDocId(ctx, a.documentId);
+      ctx.store.mutate(docId, origin(ctx, 'delete_stickies'), (d) => {
+        for (const id of a.ids) requireSticky(d, id);
+        deleteNodes(d, a.ids);
+      });
+      return text(`Deleted ${a.ids.length} sticky note(s).`);
     },
   },
   {

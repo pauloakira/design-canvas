@@ -1,7 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import DOMPurify from 'dompurify';
 import type { CSSProperties } from 'react';
-import type { FrameNode, ImageNode, SceneNode, SvgNode, TextNode } from '../../shared/types.ts';
+import type { FrameNode, ImageNode, SceneNode, StickyNode, SvgNode, TextNode } from '../../shared/types.ts';
+import { stickyFill } from '../../shared/sticky.ts';
+import { stickyName } from '../../shared/ops.ts';
+import { createNextSticky } from '../editor/stickies.ts';
 import { nodeStyle } from '../../shared/style.ts';
 import { buildRenderTree, type RenderNode } from '../../shared/tree.ts';
 import { commit, getState, setState, useEditor } from '../store.ts';
@@ -37,7 +40,9 @@ export const NodeView = memo(function NodeView({ id }: { id: string }) {
   const parentType = useEditor((s) => (node ? s.doc?.nodes[node.parentId]?.type : undefined));
   const parentLayout = useEditor((s) => (node ? (s.doc?.nodes[node.parentId] as FrameNode | undefined)?.layout : undefined));
   const editing = useEditor((s) => s.editingTextId === id);
+  const hideStickies = useEditor((s) => s.hideStickies);
   if (!node) return null;
+  if (node.type === 'sticky') return hideStickies ? null : <StickyView node={node as StickyNode} editing={editing} />;
   const parent: ParentInfo | null = parentType ? { type: parentType, layout: parentLayout } : null;
   if (node.type === 'instance') return <InstanceView id={id} parent={parent} />;
   const style = toReactStyle(nodeStyle(node, { parent: parent as any, editor: true }));
@@ -176,6 +181,163 @@ function TextEditor({ node, style }: { node: TextNode; style: CSSProperties }) {
         }
       }}
       onInput={() => setState((s) => ({ layoutTick: s.layoutTick + 1 }))}
+      onBlur={() => {
+        if (getState().editingTextId === node.id) setState({ editingTextId: null });
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+    />
+  );
+}
+
+/** Base CSS for a sticky note box (canvas, thumbnails). */
+export function stickyBoxStyle(node: StickyNode): CSSProperties {
+  return {
+    position: 'absolute',
+    left: node.x,
+    top: node.y,
+    width: node.width,
+    height: node.height,
+    background: stickyFill(node.color),
+    boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 6px 14px rgba(0,0,0,0.12)',
+    borderRadius: 3,
+    padding: 16,
+    boxSizing: 'border-box',
+    display: 'flex',
+    flexDirection: 'column',
+    color: '#1F1F1F',
+    fontFamily: "Inter, system-ui, sans-serif",
+    opacity: node.opacity,
+    visibility: node.visible === false ? 'hidden' : undefined,
+  };
+}
+
+const STICKY_MAX_FONT = 28;
+const STICKY_MIN_FONT = 11;
+
+/** Largest font size (Miro-style) at which the text fits inside the note. */
+function fitText(el: HTMLElement) {
+  // Measure the text itself: a centered flex box hides overflow above its top edge.
+  const inner = (el.firstElementChild as HTMLElement | null) ?? el;
+  const fits = () =>
+    inner === el ? el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1 : inner.offsetHeight <= el.clientHeight + 1 && inner.scrollWidth <= el.clientWidth + 1;
+  let lo = STICKY_MIN_FONT;
+  let hi = STICKY_MAX_FONT;
+  el.style.fontSize = hi + 'px';
+  if (fits()) return;
+  while (hi - lo > 0.5) {
+    const mid = (lo + hi) / 2;
+    el.style.fontSize = mid + 'px';
+    if (fits()) lo = mid;
+    else hi = mid;
+  }
+  el.style.fontSize = Math.floor(lo) + 'px';
+}
+
+const stickyTextStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflow: 'hidden',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  lineHeight: 1.3,
+  fontWeight: 500,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  textAlign: 'center',
+  outline: 'none',
+};
+
+function StickyFooter({ node }: { node: StickyNode }) {
+  if (!node.author) return null;
+  return (
+    <div style={{ fontSize: 10, opacity: 0.55, marginTop: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 'none' }}>
+      {node.author}
+      {node.createdAt ? ` · ${new Date(node.createdAt).toLocaleDateString()}` : ''}
+    </div>
+  );
+}
+
+/** A sticky note on the canvas; double-click edits it in place. */
+function StickyView({ node, editing }: { node: StickyNode; editing: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current && !editing) fitText(ref.current);
+  }, [node.text, node.width, node.height, editing]);
+  useEffect(() => {
+    // Re-fit once web fonts finish loading (the first fit may use a fallback font).
+    const fonts = (document as any).fonts as FontFaceSet | undefined;
+    if (!fonts) return;
+    const refit = () => ref.current && fitText(ref.current);
+    fonts.ready.then(refit);
+    fonts.addEventListener?.('loadingdone', refit);
+    return () => fonts.removeEventListener?.('loadingdone', refit);
+  }, [editing]);
+  return (
+    <div data-node-id={node.id} data-type="sticky" style={stickyBoxStyle(node)}>
+      {editing ? (
+        <StickyEditor node={node} />
+      ) : (
+        <div ref={ref} style={stickyTextStyle}>
+          <span style={{ opacity: node.text ? 1 : 0.4 }}>{node.text || ' '}</span>
+        </div>
+      )}
+      <StickyFooter node={node} />
+    </div>
+  );
+}
+
+function StickyEditor({ node }: { node: StickyNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const initial = useRef(node.text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.innerText = initial.current;
+    fitText(el);
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (!el) return;
+      const text = el.innerText.replace(/\n$/, '');
+      if (text !== node.text) {
+        commit((d) => {
+          const n = d.nodes[node.id] as StickyNode | undefined;
+          if (!n) return;
+          if (n.name === stickyName(initial.current) || n.name === 'Sticky') n.name = stickyName(text);
+          n.text = text;
+        });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-editing="true"
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      spellCheck={false}
+      style={{ ...stickyTextStyle, cursor: 'text', userSelect: 'text', display: 'block', alignContent: 'center' }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Tab' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+          e.preventDefault();
+          createNextSticky(node.id);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setState({ editingTextId: null });
+        }
+      }}
+      onInput={(e) => fitText(e.currentTarget)}
       onBlur={() => {
         if (getState().editingTextId === node.id) setState({ editingTextId: null });
       }}

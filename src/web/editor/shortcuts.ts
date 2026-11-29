@@ -1,4 +1,6 @@
 import { getState, redo, setState, setTool, undo } from '../store.ts';
+import { setStickyColor, toggleStickies } from './stickies.ts';
+import { STICKY_COLOR_NAMES } from '../../shared/sticky.ts';
 import { keyState } from './keys.ts';
 import { sendToFigma } from './figma.ts';
 import {
@@ -31,6 +33,9 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['T', 'Text'],
   ['⇧ I', 'Insert image'],
   ['C  ·  ⇧ C', 'Comment · show/hide comments'],
+  ['S  ·  ⇧ S', 'Sticky note · show/hide sticky notes'],
+  ['1 – 6', 'Sticky color (with stickies selected)'],
+  ['Tab  ·  ⌘ ↵', 'Next sticky (while typing in one)'],
   ['⌥ ⇧ F', 'Send selection (or page) to Figma'],
   ['⌘ Z  /  ⇧⌘ Z', 'Undo / redo'],
   ['⌘ C  ⌘ X  ⌘ V', 'Copy / cut / paste'],
@@ -112,6 +117,9 @@ export function installShortcuts(): () => void {
     else if (e.shiftKey && k === 'a') addAutoLayout();
     else if (e.shiftKey && k === 'i') pickImage();
     else if (e.shiftKey && k === 'c') setState({ showComments: !s.showComments, openThreadId: null });
+    else if (e.shiftKey && k === 's') toggleStickies();
+    else if (!e.shiftKey && !e.altKey && /^[1-6]$/.test(e.key) && s.selection.length && s.selection.every((id) => s.doc?.nodes[id]?.type === 'sticky'))
+      setStickyColor(s.selection, STICKY_COLOR_NAMES[Number(e.key) - 1]);
     else if (!e.shiftKey && !e.altKey) {
       if (k === 'v') setTool('move');
       else if (k === 'h') setTool('hand');
@@ -119,6 +127,7 @@ export function installShortcuts(): () => void {
       else if (k === 'r') setTool('rect');
       else if (k === 'o') setTool('ellipse');
       else if (k === 't') setTool('text');
+      else if (k === 's') setTool('sticky');
       else if (k === 'c') setTool(s.tool === 'comment' ? 'move' : 'comment');
       else handled = false;
     } else handled = false;

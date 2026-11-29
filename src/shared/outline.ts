@@ -43,6 +43,7 @@ export function nodeSummary(doc: DesignDoc, n: SceneNode): string {
   }
   if (n.type === 'component' && (n as FrameNode).codeConnect) parts.push(`codeConnect=${(n as FrameNode).codeConnect!.name}`);
   if (n.type === 'image') parts.push(`src=${(n as any).src?.slice(0, 60)}`);
+  if (n.type === 'sticky') parts.push(`sticky note ${JSON.stringify((n as any).text)} ${(n as any).color ?? 'yellow'}${(n as any).author ? ` by ${(n as any).author}` : ''}`);
   return parts.join(' ');
 }
 
@@ -69,7 +70,11 @@ export function outline(doc: DesignDoc, rootIds: string[], maxDepth = 6, maxLine
 export function pageOutline(doc: DesignDoc, pageId: string, maxDepth = 4): string {
   const p = doc.pages[pageId];
   if (!p) return '';
-  return `Page "${p.name}" #${p.id}\n${outline(doc, childIds(doc, pageId), maxDepth) || '  (empty)'}`;
+  const kids = childIds(doc, pageId);
+  const design = kids.filter((id) => doc.nodes[id]?.type !== 'sticky');
+  const stickies = kids.length - design.length;
+  const note = stickies ? `\n  (+ ${stickies} sticky note${stickies === 1 ? '' : 's'} on this page; read them with get_stickies)` : '';
+  return `Page "${p.name}" #${p.id}\n${outline(doc, design, maxDepth) || '  (empty)'}${note}`;
 }
 
 /** Node JSON with its subtree nested (for get_node). */

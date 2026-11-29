@@ -4,7 +4,7 @@ import type { DesignDoc, DocPatch, Origin } from '../shared/types.ts';
 import { applyPatch, diffDocs, invertPatch, isEmptyPatch, mergePatches } from '../shared/patch.ts';
 import { isPageId, pageOf, resolvePageId } from '../shared/doc.ts';
 
-export type Tool = 'move' | 'hand' | 'frame' | 'rect' | 'ellipse' | 'text' | 'image' | 'comment';
+export type Tool = 'move' | 'hand' | 'frame' | 'rect' | 'ellipse' | 'text' | 'image' | 'comment' | 'sticky';
 
 export interface DraftComment {
   pageId: string;
@@ -86,6 +86,8 @@ export interface EditorState {
   draftComment: DraftComment | null;
   showComments: boolean;
   showResolved: boolean;
+  /** Hide sticky notes on the canvas (per browser). */
+  hideStickies: boolean;
   rightTab: 'design' | 'code' | 'ai';
   peers: Peer[];
   mcpClients: McpClientInfo[];
@@ -120,6 +122,13 @@ export const useEditor = create<EditorState>(() => ({
   draftComment: null,
   showComments: true,
   showResolved: false,
+  hideStickies: (() => {
+    try {
+      return localStorage.getItem('dc:hide-stickies') === '1';
+    } catch {
+      return false;
+    }
+  })(),
   rightTab: 'design',
   peers: [],
   mcpClients: [],
