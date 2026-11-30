@@ -277,6 +277,24 @@ app.use('/api', api);
 app.use('/assets', express.static(ASSETS_DIR, { maxAge: '365d', immutable: true }));
 
 // --- Static editor (production build) ---------------------------------------
+/** The editor bundle the built index.html loads; changes on every `npm run build`. */
+function readBuild(): string | null {
+  try {
+    return fs.readFileSync(path.join(DIST, 'index.html'), 'utf8').match(/<script[^>]+src="([^"]+)"/)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+hub.build = readBuild();
+// Tell open editors when the editor was rebuilt, so they can offer a reload.
+fs.watchFile(path.join(DIST, 'index.html'), { interval: 2000 }, () => {
+  const build = readBuild();
+  if (build && build !== hub.build) {
+    hub.build = build;
+    hub.broadcast(null, { t: 'build', build });
+  }
+});
+
 if (fs.existsSync(DIST)) {
   app.use(express.static(DIST, { index: false }));
   // `root` keeps send's dotfile check off the absolute prefix (e.g. a checkout under ~/.something).

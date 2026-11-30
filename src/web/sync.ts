@@ -79,6 +79,10 @@ function handle(msg: any) {
   switch (msg.t) {
     case 'hello':
       if (msg.mcpClients) setState({ mcpClients: msg.mcpClients as McpClientInfo[] });
+      checkBuild(msg.build);
+      break;
+    case 'build':
+      checkBuild(msg.build);
       break;
     case 'snapshot':
       loadSnapshot(msg.doc, msg.clientId);
@@ -160,4 +164,20 @@ function userName(): string {
   } catch {
     return 'Designer';
   }
+}
+
+/** The editor bundle this tab is running (production builds only). */
+const OWN_BUILD = import.meta.env.PROD
+  ? (() => {
+      const src = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src');
+      return src ? new URL(src, location.href).pathname : null;
+    })()
+  : null;
+let updateNoticeShown = false;
+
+/** The server has a newer editor than this tab: offer a reload (once). */
+function checkBuild(build: unknown) {
+  if (!OWN_BUILD || typeof build !== 'string' || build === OWN_BUILD || updateNoticeShown) return;
+  updateNoticeShown = true;
+  toast('Design Canvas was updated. Reload to get the new version.', { action: { label: 'Reload', run: () => location.reload() }, ms: 24 * 3600_000 });
 }

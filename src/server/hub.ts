@@ -35,6 +35,8 @@ export class Hub {
   private clients = new Map<string, Client>();
   private pending = new Map<string, Pending>();
   mcpClients = new Map<string, McpClientInfo>();
+  /** Main script of the built editor (e.g. /_app/index-Ab12.js); open tabs compare it to their own to offer a reload. */
+  build: string | null = null;
 
   constructor(private store: DocStore) {
     store.on('patch', (e: PatchEvent) => {
@@ -76,7 +78,7 @@ export class Hub {
       this.clients.delete(client.id);
       if (docId) this.broadcastPresence(docId);
     });
-    this.send(client, { t: 'hello', clientId: client.id, mcpClients: [...this.mcpClients.values()] });
+    this.send(client, { t: 'hello', clientId: client.id, mcpClients: [...this.mcpClients.values()], build: this.build });
   }
 
   private onMessage(c: Client, msg: any) {
